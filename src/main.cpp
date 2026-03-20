@@ -28,6 +28,7 @@ int currentEffect = 6; // Starts on Visualizer (index 6)
 constexpr int EFFECT_AUDIO_START = 6;
 constexpr int EFFECT_RAINBOW_START = 7;
 const int TOTAL_EFFECTS = EFFECT_RAINBOW_START + RainbowEffects::MODE_COUNT;
+constexpr uint32_t UI_SHOW_MS = 2000;
 float time_counter = 0;
 float speed_step = 0.05f;
 
@@ -36,6 +37,7 @@ float paramA = 1.0f;
 float paramB = 1.0f;
 bool helpVisible = false;
 bool startupVisible = true;
+uint32_t uiVisibleUntil = 0;
 
 const char* effectNames[] = {
     "Plasma", "Moire", "Metaballs", "Rotozoom", "Fire", "Tunnel", "Visualizer",
@@ -113,6 +115,7 @@ void loop() {
                     helpVisible = true;
                 }
                 startupVisible = false;
+                uiVisibleUntil = millis() + UI_SHOW_MS;
                 canvas.fillSprite(TFT_BLACK);
                 canvas.pushSprite(0, 0);
                 return;
@@ -223,7 +226,9 @@ void loop() {
             default: RainbowEffects::render(currentEffect - EFFECT_RAINBOW_START, time_counter); break;
         }
 
-        drawUI();
+        if ((int32_t)(uiVisibleUntil - millis()) > 0) {
+            drawUI();
+        }
     }
     canvas.pushSprite(0, 0);
 }
@@ -283,7 +288,7 @@ void renderHelp() {
     canvas.drawCenterString("KEY HELP", width / 2, 6);
 
     canvas.setTextColor(TFT_WHITE, TFT_BLACK);
-    int y = 20;
+    int y = 18;
     canvas.setCursor(8, y); canvas.print("H   Toggle this help"); y += 9;
     canvas.setCursor(8, y); canvas.print("[ ] Speed -/+"); y += 9;
     canvas.setCursor(8, y); canvas.print("E/Z Param A or Sens"); y += 9;
@@ -292,7 +297,8 @@ void renderHelp() {
     canvas.setCursor(8, y); canvas.print("P   Play/Pause MP3"); y += 9;
     canvas.setCursor(8, y); canvas.print("S   Stop MP3"); y += 9;
     canvas.setCursor(8, y); canvas.print("+/- MP3 volume"); y += 9;
-    canvas.setCursor(8, y); canvas.print("MP3s in /CasualADV/music"); y += 11;
+    canvas.setCursor(8, y); canvas.print("MP3s in /CasualADV/music"); y += 9;
+    canvas.setCursor(8, y); canvas.print("Any other key to cycle effect"); y += 11;
 
     canvas.setTextColor(TFT_GREEN, TFT_BLACK);
     canvas.setCursor(8, y);
@@ -301,17 +307,26 @@ void renderHelp() {
 
 void renderStartupSplash() {
     canvas.fillSprite(TFT_BLACK);
-    bool drawn = canvas.drawJpg(startup_splash_jpg, startup_splash_jpg_len, 0, 0, width, height);
+    constexpr int splashHeight = 112;
+    bool drawn = canvas.drawJpg(startup_splash_jpg, startup_splash_jpg_len, 0, 0, width, splashHeight);
     if (!drawn) {
         canvas.setTextColor(TFT_WHITE, TFT_BLACK);
         canvas.drawCenterString("DemoADV", width / 2, 48);
         canvas.drawCenterString("Press any key", width / 2, 68);
+        return;
     }
+
+    canvas.fillRect(0, splashHeight, width, height - splashHeight, TFT_BLACK);
+    canvas.setTextColor(TFT_WHITE, TFT_BLACK);
+    canvas.drawCenterString("Press H for Help", width / 2, 116);
+    canvas.setTextColor(TFT_CYAN, TFT_BLACK);
+    canvas.drawCenterString("Press any key to start", width / 2, 126);
 }
 
 void onEffectChanged() {
+    uiVisibleUntil = millis() + UI_SHOW_MS;
     if (currentEffect >= EFFECT_RAINBOW_START) {
-        paramA = 0.6f;
+        paramA = 1.0f;
         paramB = 1.0f;
         RainbowEffects::setControls(paramA, paramB);
     } else {
