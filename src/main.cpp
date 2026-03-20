@@ -126,6 +126,7 @@ void loop() {
     
     if (M5Cardputer.Keyboard.isChange() && M5Cardputer.Keyboard.isPressed()) {
         Keyboard_Class::KeysState s = M5Cardputer.Keyboard.keysState();
+        bool refreshUI = false;
         for (auto c : s.word) {
             char lowerC = tolower(c);
             bool handled = true;
@@ -134,28 +135,32 @@ void loop() {
             if (lowerC == 'h') {
                 helpVisible = !helpVisible;
             }
-            else if (lowerC == '[' && !helpVisible) speed_step -= 0.01f;
-            else if (lowerC == ']' && !helpVisible) speed_step += 0.01f;
-            else if ((lowerC == ';' || lowerC == 'e') && !helpVisible) paramA += 0.1f;
-            else if ((lowerC == '.' || lowerC == 'z') && !helpVisible) paramA -= 0.1f;
+            else if (lowerC == '[' && !helpVisible) { speed_step -= 0.01f; refreshUI = true; }
+            else if (lowerC == ']' && !helpVisible) { speed_step += 0.01f; refreshUI = true; }
+            else if ((lowerC == ';' || lowerC == 'e') && !helpVisible) { paramA += 0.1f; refreshUI = true; }
+            else if ((lowerC == '.' || lowerC == 'z') && !helpVisible) { paramA -= 0.1f; refreshUI = true; }
             else if (lowerC == 'a' && !helpVisible) {
                 paramB -= 0.1f;
+                refreshUI = true;
             }
             else if (lowerC == 'd' && !helpVisible) {
                 paramB += 0.1f;
+                refreshUI = true;
             }
             else if (lowerC == ',') {
                 if (currentEffect >= EFFECT_AUDIO_START) { // If an audio effect is active, skip to Previous track
-                    if (AudioTask::mp3Enabled) { AudioTask::prevTrack(); M5Cardputer.Speaker.tone(1000, 20); }
+                    if (AudioTask::mp3Enabled) { AudioTask::prevTrack(); M5Cardputer.Speaker.tone(1000, 20); refreshUI = true; }
                 } else if (!helpVisible) {
                     paramB -= 0.1f;
+                    refreshUI = true;
                 }
             }
             else if (lowerC == '/') {
                 if (currentEffect >= EFFECT_AUDIO_START) { // If an audio effect is active, skip to Next track
-                    if (AudioTask::mp3Enabled) { AudioTask::nextTrack(); M5Cardputer.Speaker.tone(1000, 20); }
+                    if (AudioTask::mp3Enabled) { AudioTask::nextTrack(); M5Cardputer.Speaker.tone(1000, 20); refreshUI = true; }
                 } else if (!helpVisible) {
                     paramB += 0.1f;
+                    refreshUI = true;
                 }
             }
             
@@ -168,22 +173,26 @@ void loop() {
                     AudioTask::mp3Enabled = true;
                     if(AudioTask::playlist.size() > 0) AudioTask::startPlaylist();
                 }
+                refreshUI = true;
             }
             else if (lowerC == 's') {
                 AudioTask::mp3Enabled = false;
                 AudioTask::stop();
+                refreshUI = true;
             }
             else if (lowerC == '=' || lowerC == '+') { // Volume Up
                 int v = AudioTask::mp3Volume + 25;
                 if (v > 255) v = 255;
                 AudioTask::mp3Volume = v;
                 AudioTask::setMP3Volume(v);
+                refreshUI = true;
             }
             else if (lowerC == '-' || lowerC == '_') { // Volume Down
                 int v = (int)AudioTask::mp3Volume - 25;
                 if (v < 0) v = 0;
                 AudioTask::mp3Volume = v;
                 AudioTask::setMP3Volume(v);
+                refreshUI = true;
             }
             // Cycle Effect (avoids triggering if the pressed key was handled above)
             else {
@@ -202,6 +211,9 @@ void loop() {
         } else {
             paramA = constrain(paramA, 0.1f, 4.0f);
             paramB = constrain(paramB, 0.1f, 4.0f);
+        }
+        if (refreshUI) {
+            uiVisibleUntil = millis() + UI_SHOW_MS;
         }
     }
 
@@ -358,14 +370,22 @@ void initFire() {
 }
 
 void renderPlasma() {
+    constexpr int plasmaBlock = 2;
     float invA = 1.0f / (16.0f * paramA);
     float invB = 1.0f / (8.0f * paramB);
-    for (int y = 0; y < height; y++) {
-        float s2 = sinf(y * invB + time_counter);
-        for (int x = 0; x < width; x++) {
-            float value = sinf(x * invA + time_counter) + s2 + sinf((x + y) * 0.0625f + time_counter);
+    float t = time_counter;
+
+    for (int y = 0; y < height; y += plasmaBlock) {
+        float rowWave = sinf(y * invB + t);
+        float diagonalBase = (y * 0.0625f) + t;
+        int blockHeight = (y + plasmaBlock <= height) ? plasmaBlock : (height - y);
+
+        for (int x = 0; x < width; x += plasmaBlock) {
+            float value = sinf(x * invA + t) + rowWave + sinf(x * 0.0625f + diagonalBase);
             int colorIndex = (int)((value + 3.0f) * 42.0f);
-            canvas.drawPixel(x, y, palette[colorIndex & 0xFF]);
+            uint16_t color = palette[colorIndex & 0xFF];
+            int blockWidth = (x + plasmaBlock <= width) ? plasmaBlock : (width - x);
+            canvas.fillRect(x, y, blockWidth, blockHeight, color);
         }
     }
 }
