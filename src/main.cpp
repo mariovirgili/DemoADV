@@ -10,6 +10,7 @@
 #include "tunnel_texture.h"
 #include "AudioTask.h" // Include the MP3 Engine
 #include "RainbowEffects.h"
+#include "startup_splash_jpg.h"
 
 // Initialize canvas for off-screen rendering
 M5Canvas canvas(&M5.Display);
@@ -34,6 +35,7 @@ float speed_step = 0.05f;
 float paramA = 1.0f;
 float paramB = 1.0f;
 bool helpVisible = false;
+bool startupVisible = true;
 
 const char* effectNames[] = {
     "Plasma", "Moire", "Metaballs", "Rotozoom", "Fire", "Tunnel", "Visualizer",
@@ -57,6 +59,7 @@ void renderTunnel();
 void renderVisualizer(); // Audio Visualizer
 void drawUI();
 void renderHelp();
+void renderStartupSplash();
 void scanMusicFolder();
 void onEffectChanged();
 
@@ -95,10 +98,28 @@ void setup() {
     initPlasma();
     initFire();
     RainbowEffects::begin(&canvas, width, height);
+    renderStartupSplash();
+    canvas.pushSprite(0, 0);
 }
 
 void loop() {
     M5Cardputer.update();
+
+    if (startupVisible) {
+        if (M5Cardputer.Keyboard.isChange() && M5Cardputer.Keyboard.isPressed()) {
+            Keyboard_Class::KeysState s = M5Cardputer.Keyboard.keysState();
+            for (auto c : s.word) {
+                if (tolower(c) == 'h') {
+                    helpVisible = true;
+                }
+                startupVisible = false;
+                canvas.fillSprite(TFT_BLACK);
+                canvas.pushSprite(0, 0);
+                return;
+            }
+        }
+        return;
+    }
     
     if (M5Cardputer.Keyboard.isChange() && M5Cardputer.Keyboard.isPressed()) {
         Keyboard_Class::KeysState s = M5Cardputer.Keyboard.keysState();
@@ -262,20 +283,30 @@ void renderHelp() {
     canvas.drawCenterString("KEY HELP", width / 2, 6);
 
     canvas.setTextColor(TFT_WHITE, TFT_BLACK);
-    int y = 22;
-    canvas.setCursor(8, y); canvas.print("H   Toggle this help"); y += 10;
-    canvas.setCursor(8, y); canvas.print("[ ] Speed -/+"); y += 10;
-    canvas.setCursor(8, y); canvas.print("E/Z Param A or Sens"); y += 10;
-    canvas.setCursor(8, y); canvas.print("A/D Param B or Dyn"); y += 10;
-    canvas.setCursor(8, y); canvas.print(", / Prev/Next track"); y += 10;
-    canvas.setCursor(8, y); canvas.print("P   Play/Pause MP3"); y += 10;
-    canvas.setCursor(8, y); canvas.print("S   Stop MP3"); y += 10;
-    canvas.setCursor(8, y); canvas.print("+/- MP3 volume"); y += 10;
-    canvas.setCursor(8, y); canvas.print("Close help with H"); y += 12;
+    int y = 20;
+    canvas.setCursor(8, y); canvas.print("H   Toggle this help"); y += 9;
+    canvas.setCursor(8, y); canvas.print("[ ] Speed -/+"); y += 9;
+    canvas.setCursor(8, y); canvas.print("E/Z Param A or Sens"); y += 9;
+    canvas.setCursor(8, y); canvas.print("A/D Param B or Dyn"); y += 9;
+    canvas.setCursor(8, y); canvas.print(", / Prev/Next track"); y += 9;
+    canvas.setCursor(8, y); canvas.print("P   Play/Pause MP3"); y += 9;
+    canvas.setCursor(8, y); canvas.print("S   Stop MP3"); y += 9;
+    canvas.setCursor(8, y); canvas.print("+/- MP3 volume"); y += 9;
+    canvas.setCursor(8, y); canvas.print("MP3s in /CasualADV/music"); y += 11;
 
     canvas.setTextColor(TFT_GREEN, TFT_BLACK);
     canvas.setCursor(8, y);
     canvas.print("MP3 stays active while help is open");
+}
+
+void renderStartupSplash() {
+    canvas.fillSprite(TFT_BLACK);
+    bool drawn = canvas.drawJpg(startup_splash_jpg, startup_splash_jpg_len, 0, 0, width, height);
+    if (!drawn) {
+        canvas.setTextColor(TFT_WHITE, TFT_BLACK);
+        canvas.drawCenterString("DemoADV", width / 2, 48);
+        canvas.drawCenterString("Press any key", width / 2, 68);
+    }
 }
 
 void onEffectChanged() {
