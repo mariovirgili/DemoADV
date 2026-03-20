@@ -13,7 +13,7 @@ namespace AudioTask {
     uint8_t mp3Volume = 128; // Default to ~50%
     std::vector<String> playlist;
 
-    volatile int16_t waveBuffer[240] = {0};
+    volatile int16_t waveBuffer[WAVE_BUFFER_SIZE] = {0};
     volatile int waveIndex = 0;
     volatile uint16_t vuPeak = 0;
 }
@@ -58,7 +58,7 @@ public:
             static int subSampleCounter = 0;
             if (++subSampleCounter >= 4) { // Only capture 1 out of every 4 samples
                 AudioTask::waveBuffer[AudioTask::waveIndex] = (int16_t)mixed;
-                AudioTask::waveIndex = (AudioTask::waveIndex + 1) % 240;
+                AudioTask::waveIndex = (AudioTask::waveIndex + 1) % AudioTask::WAVE_BUFFER_SIZE;
                 subSampleCounter = 0;
             }
 

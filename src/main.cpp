@@ -9,6 +9,7 @@
 #include "CasualADV_logo.h"
 #include "tunnel_texture.h"
 #include "AudioTask.h" // Include the MP3 Engine
+#include "RainbowEffects.h"
 
 // Initialize canvas for off-screen rendering
 M5Canvas canvas(&M5.Display);
@@ -23,7 +24,9 @@ int textOffsets[] = {43, 43, 45, 43, 43};
 // Global variables for effects and speed
 uint16_t palette[256];
 int currentEffect = 6; // Starts on Visualizer (index 6)
-const int TOTAL_EFFECTS = 7; 
+constexpr int EFFECT_AUDIO_START = 6;
+constexpr int EFFECT_RAINBOW_START = 7;
+const int TOTAL_EFFECTS = EFFECT_RAINBOW_START + RainbowEffects::MODE_COUNT;
 float time_counter = 0;
 float speed_step = 0.05f;
 
@@ -31,7 +34,11 @@ float speed_step = 0.05f;
 float paramA = 1.0f;
 float paramB = 1.0f;
 
-const char* effectNames[] = {"Plasma", "Moire", "Metaballs", "Rotozoom", "Fire", "Tunnel", "Visualizer"};
+const char* effectNames[] = {
+    "Plasma", "Moire", "Metaballs", "Rotozoom", "Fire", "Tunnel", "Visualizer",
+    "R Bars", "R Wave", "R Radial", "R Dots", "R Matrix", "R Liss", "R Firewrk",
+    "R Mirror", "R Kaleido", "R Poly", "R Grid", "R Ripple", "R Inverse"
+};
 
 // --- Fire Variables ---
 uint8_t fireScreen[(width * (height + 2)) + 2] = {0};
@@ -49,6 +56,7 @@ void renderTunnel();
 void renderVisualizer(); // Audio Visualizer
 void drawUI();
 void scanMusicFolder();
+void onEffectChanged();
 
 void setup() {
     auto cfg = M5.config();
@@ -84,6 +92,7 @@ void setup() {
     
     initPlasma();
     initFire();
+    RainbowEffects::begin(&canvas, width, height);
 }
 
 void loop() {
@@ -100,14 +109,14 @@ void loop() {
             else if (lowerC == ';') paramA += 0.1f;
             else if (lowerC == '.') paramA -= 0.1f;
             else if (lowerC == ',') {
-                if (currentEffect == 6) { // If Visualizer is active, skip to Previous track
+                if (currentEffect >= EFFECT_AUDIO_START) { // If an audio effect is active, skip to Previous track
                     if (AudioTask::mp3Enabled) { AudioTask::prevTrack(); M5Cardputer.Speaker.tone(1000, 20); }
                 } else {
                     paramB -= 0.1f;
                 }
             }
             else if (lowerC == '/') {
-                if (currentEffect == 6) { // If Visualizer is active, skip to Next track
+                if (currentEffect >= EFFECT_AUDIO_START) { // If an audio effect is active, skip to Next track
                     if (AudioTask::mp3Enabled) { AudioTask::nextTrack(); M5Cardputer.Speaker.tone(1000, 20); }
                 } else {
                     paramB += 0.1f;
@@ -143,15 +152,17 @@ void loop() {
             // Cycle Effect (avoids triggering if the pressed key was handled above)
             else {
                 currentEffect = (currentEffect + 1) % TOTAL_EFFECTS;
-                paramA = 1.0f; 
-                paramB = 1.0f;
-                if (currentEffect == 4) memset(fireScreen, 0, sizeof(fireScreen));
+                onEffectChanged();
             }
         }
         if (speed_step < 0.005f) speed_step = 0.005f;
     }
 
     time_counter += speed_step;
+
+    if (currentEffect >= EFFECT_RAINBOW_START) {
+        RainbowEffects::updateAudioData();
+    }
 
     switch (currentEffect) {
         case 0: renderPlasma(); break;
@@ -161,6 +172,7 @@ void loop() {
         case 4: renderFire(); break;
         case 5: renderTunnel(); break;
         case 6: renderVisualizer(); break;
+        default: RainbowEffects::render(currentEffect - EFFECT_RAINBOW_START, time_counter); break;
     }
 
     drawUI();
@@ -195,8 +207,8 @@ void drawUI() {
     canvas.setCursor(5, 5);
     canvas.printf("%s | Spd:%.2f", effectNames[currentEffect], speed_step);
     
-    // Only draw param text if we are NOT in the visualizer (since left/right changes track there)
-    if (currentEffect != 6) {
+    // Only draw param text if we are not in audio-reactive modes.
+    if (currentEffect < EFFECT_AUDIO_START) {
         canvas.setCursor(5, 15);
         canvas.printf("A:%.1f B:%.1f", paramA, paramB);
     }
@@ -209,6 +221,15 @@ void drawUI() {
     } else {
         canvas.setTextColor(TFT_DARKGRAY, TFT_BLACK);
         canvas.printf("MP3: Stopped");
+    }
+}
+
+void onEffectChanged() {
+    paramA = 1.0f;
+    paramB = 1.0f;
+    if (currentEffect == 4) memset(fireScreen, 0, sizeof(fireScreen));
+    if (currentEffect >= EFFECT_RAINBOW_START) {
+        RainbowEffects::resetMode(currentEffect - EFFECT_RAINBOW_START);
     }
 }
 
@@ -361,11 +382,14 @@ void renderVisualizer() {
     float waveScale = (50.0f / 32768.0f) * paramA; 
     
     // Grab the current index snapshot to draw a contiguous wave
-    int startIdx = AudioTask::waveIndex;
+    int startIdx = AudioTask::waveIndex - width;
+    while (startIdx < 0) {
+        startIdx += AudioTask::WAVE_BUFFER_SIZE;
+    }
     int prevY = 60; // Center of screen roughly
     
     for (int x = 0; x < width; x++) {
-        int idx = (startIdx + x) % 240;
+        int idx = (startIdx + x) % AudioTask::WAVE_BUFFER_SIZE;
         int16_t sample = AudioTask::waveBuffer[idx];
         
         int y = 60 - (int)(sample * waveScale);
