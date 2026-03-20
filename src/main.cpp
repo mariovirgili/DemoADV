@@ -30,9 +30,10 @@ const int TOTAL_EFFECTS = EFFECT_RAINBOW_START + RainbowEffects::MODE_COUNT;
 float time_counter = 0;
 float speed_step = 0.05f;
 
-// Parameters modified via arrows: ( Up: ; / Down: . / Left: , / Right: / )
+// Parameters can be modified with E/Z and A/D, plus legacy punctuation keys.
 float paramA = 1.0f;
 float paramB = 1.0f;
+bool helpVisible = false;
 
 const char* effectNames[] = {
     "Plasma", "Moire", "Metaballs", "Rotozoom", "Fire", "Tunnel", "Visualizer",
@@ -55,6 +56,7 @@ void renderFire();
 void renderTunnel();
 void renderVisualizer(); // Audio Visualizer
 void drawUI();
+void renderHelp();
 void scanMusicFolder();
 void onEffectChanged();
 
@@ -102,23 +104,33 @@ void loop() {
         Keyboard_Class::KeysState s = M5Cardputer.Keyboard.keysState();
         for (auto c : s.word) {
             char lowerC = tolower(c);
+            bool handled = true;
             
             // Speed and Parameter Controls
-            if (lowerC == '[') speed_step -= 0.01f;
-            else if (lowerC == ']') speed_step += 0.01f;
-            else if (lowerC == ';') paramA += 0.1f;
-            else if (lowerC == '.') paramA -= 0.1f;
+            if (lowerC == 'h') {
+                helpVisible = !helpVisible;
+            }
+            else if (lowerC == '[' && !helpVisible) speed_step -= 0.01f;
+            else if (lowerC == ']' && !helpVisible) speed_step += 0.01f;
+            else if ((lowerC == ';' || lowerC == 'e') && !helpVisible) paramA += 0.1f;
+            else if ((lowerC == '.' || lowerC == 'z') && !helpVisible) paramA -= 0.1f;
+            else if (lowerC == 'a' && !helpVisible) {
+                paramB -= 0.1f;
+            }
+            else if (lowerC == 'd' && !helpVisible) {
+                paramB += 0.1f;
+            }
             else if (lowerC == ',') {
                 if (currentEffect >= EFFECT_AUDIO_START) { // If an audio effect is active, skip to Previous track
                     if (AudioTask::mp3Enabled) { AudioTask::prevTrack(); M5Cardputer.Speaker.tone(1000, 20); }
-                } else {
+                } else if (!helpVisible) {
                     paramB -= 0.1f;
                 }
             }
             else if (lowerC == '/') {
                 if (currentEffect >= EFFECT_AUDIO_START) { // If an audio effect is active, skip to Next track
                     if (AudioTask::mp3Enabled) { AudioTask::nextTrack(); M5Cardputer.Speaker.tone(1000, 20); }
-                } else {
+                } else if (!helpVisible) {
                     paramB += 0.1f;
                 }
             }
@@ -151,31 +163,47 @@ void loop() {
             }
             // Cycle Effect (avoids triggering if the pressed key was handled above)
             else {
+                handled = false;
+            }
+
+            if (!handled && !helpVisible) {
                 currentEffect = (currentEffect + 1) % TOTAL_EFFECTS;
                 onEffectChanged();
             }
         }
         if (speed_step < 0.005f) speed_step = 0.005f;
+        if (currentEffect >= EFFECT_RAINBOW_START) {
+            paramA = constrain(paramA, 0.2f, 2.5f);
+            paramB = constrain(paramB, 0.2f, 2.5f);
+        } else {
+            paramA = constrain(paramA, 0.1f, 4.0f);
+            paramB = constrain(paramB, 0.1f, 4.0f);
+        }
     }
 
     time_counter += speed_step;
 
     if (currentEffect >= EFFECT_RAINBOW_START) {
+        RainbowEffects::setControls(paramA, paramB);
         RainbowEffects::updateAudioData();
     }
 
-    switch (currentEffect) {
-        case 0: renderPlasma(); break;
-        case 1: renderMoire(); break;
-        case 2: renderMetaballs(); break;
-        case 3: renderRotozoom(); break;
-        case 4: renderFire(); break;
-        case 5: renderTunnel(); break;
-        case 6: renderVisualizer(); break;
-        default: RainbowEffects::render(currentEffect - EFFECT_RAINBOW_START, time_counter); break;
-    }
+    if (helpVisible) {
+        renderHelp();
+    } else {
+        switch (currentEffect) {
+            case 0: renderPlasma(); break;
+            case 1: renderMoire(); break;
+            case 2: renderMetaballs(); break;
+            case 3: renderRotozoom(); break;
+            case 4: renderFire(); break;
+            case 5: renderTunnel(); break;
+            case 6: renderVisualizer(); break;
+            default: RainbowEffects::render(currentEffect - EFFECT_RAINBOW_START, time_counter); break;
+        }
 
-    drawUI();
+        drawUI();
+    }
     canvas.pushSprite(0, 0);
 }
 
@@ -207,8 +235,10 @@ void drawUI() {
     canvas.setCursor(5, 5);
     canvas.printf("%s | Spd:%.2f", effectNames[currentEffect], speed_step);
     
-    // Only draw param text if we are not in audio-reactive modes.
-    if (currentEffect < EFFECT_AUDIO_START) {
+    if (currentEffect >= EFFECT_RAINBOW_START) {
+        canvas.setCursor(5, 15);
+        canvas.printf("Sens:%.1f Dyn:%.1f", paramA, paramB);
+    } else if (currentEffect < EFFECT_AUDIO_START) {
         canvas.setCursor(5, 15);
         canvas.printf("A:%.1f B:%.1f", paramA, paramB);
     }
@@ -224,9 +254,39 @@ void drawUI() {
     }
 }
 
+void renderHelp() {
+    canvas.fillSprite(TFT_BLACK);
+    canvas.drawRect(0, 0, width, height, TFT_CYAN);
+    canvas.setTextSize(1);
+    canvas.setTextColor(TFT_YELLOW, TFT_BLACK);
+    canvas.drawCenterString("KEY HELP", width / 2, 6);
+
+    canvas.setTextColor(TFT_WHITE, TFT_BLACK);
+    int y = 22;
+    canvas.setCursor(8, y); canvas.print("H   Toggle this help"); y += 10;
+    canvas.setCursor(8, y); canvas.print("[ ] Speed -/+"); y += 10;
+    canvas.setCursor(8, y); canvas.print("E/Z Param A or Sens"); y += 10;
+    canvas.setCursor(8, y); canvas.print("A/D Param B or Dyn"); y += 10;
+    canvas.setCursor(8, y); canvas.print(", / Prev/Next track"); y += 10;
+    canvas.setCursor(8, y); canvas.print("P   Play/Pause MP3"); y += 10;
+    canvas.setCursor(8, y); canvas.print("S   Stop MP3"); y += 10;
+    canvas.setCursor(8, y); canvas.print("+/- MP3 volume"); y += 10;
+    canvas.setCursor(8, y); canvas.print("Close help with H"); y += 12;
+
+    canvas.setTextColor(TFT_GREEN, TFT_BLACK);
+    canvas.setCursor(8, y);
+    canvas.print("MP3 stays active while help is open");
+}
+
 void onEffectChanged() {
-    paramA = 1.0f;
-    paramB = 1.0f;
+    if (currentEffect >= EFFECT_RAINBOW_START) {
+        paramA = 0.6f;
+        paramB = 1.0f;
+        RainbowEffects::setControls(paramA, paramB);
+    } else {
+        paramA = 1.0f;
+        paramB = 1.0f;
+    }
     if (currentEffect == 4) memset(fireScreen, 0, sizeof(fireScreen));
     if (currentEffect >= EFFECT_RAINBOW_START) {
         RainbowEffects::resetMode(currentEffect - EFFECT_RAINBOW_START);

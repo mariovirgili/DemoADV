@@ -45,6 +45,8 @@ namespace {
     float sAverageVolume = 0.0f;
     float sReactiveVolume = 0.0f;
     float sWavePhase = 0.0f;
+    float sSensitivity = 0.60f;
+    float sResponse = 1.00f;
 
     const char kMatrixCharset[] =
         "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
@@ -799,12 +801,13 @@ namespace {
     void drawWaveform(float timeCounter) {
         sCanvas->fillSprite(TFT_BLACK);
         sCanvas->drawLine(0, sCenterY, sWidth - 1, sCenterY, 0x2104);
+        float amplitudeScale = 0.55f + (sResponse * 0.45f);
 
         int previousY = sCenterY;
         for (int x = 0; x < sWidth; x++) {
             int sampleIndex = (x * (kFftSamples - 1)) / (sWidth - 1);
             float sample = (float)sAudioFrame[sampleIndex] / 32768.0f;
-            int y = clampValue((int)(sCenterY - sample * (sHeight * 0.45f) * 2.2f), 0, sHeight - 1);
+            int y = clampValue((int)(sCenterY - sample * (sHeight * 0.45f) * 2.2f * amplitudeScale), 0, sHeight - 1);
             uint16_t color = hueToColor(((float)x / sWidth) * 360.0f + timeCounter * 120.0f);
             if (x > 0) {
                 sCanvas->drawLine(x - 1, previousY, x, y, color);
@@ -952,6 +955,11 @@ namespace RainbowEffects {
         }
     }
 
+    void setControls(float sensitivity, float response) {
+        sSensitivity = clampValue(sensitivity, 0.20f, 2.50f);
+        sResponse = clampValue(response, 0.20f, 2.50f);
+    }
+
     void updateAudioData() {
         if (!sCanvas) {
             return;
@@ -971,9 +979,10 @@ namespace RainbowEffects {
             sFftImag[i] = 0.0;
         }
 
-        sAverageVolume = clampValue((float)sqrt(sumSquares / kFftSamples) * 3.5f, 0.0f, 1.0f);
-        float vuVolume = clampValue((float)AudioTask::vuPeak / 32768.0f * 2.0f, 0.0f, 1.0f);
-        sReactiveVolume = clampValue((sAverageVolume * 0.7f) + (vuVolume * 0.3f), 0.0f, 1.0f);
+        sAverageVolume = clampValue((float)sqrt(sumSquares / kFftSamples) * (2.1f * sSensitivity), 0.0f, 1.0f);
+        float vuVolume = clampValue((float)AudioTask::vuPeak / 32768.0f * (1.1f * sSensitivity), 0.0f, 1.0f);
+        float mixedVolume = clampValue((sAverageVolume * 0.75f) + (vuVolume * 0.25f), 0.0f, 1.0f);
+        sReactiveVolume = clampValue(mixedVolume * (0.55f + sResponse * 0.45f), 0.0f, 1.0f);
 
         sFft.windowing(FFTWindow::Hamming, FFTDirection::Forward);
         sFft.compute(FFTDirection::Forward);
@@ -992,8 +1001,8 @@ namespace RainbowEffects {
             }
             magnitude /= (binEnd - binStart);
 
-            float level = clampValue(log1pf((float)magnitude * 0.0045f) * 0.33f, 0.0f, 1.0f);
-            level = clampValue(level * (0.5f + sReactiveVolume), 0.0f, 1.0f);
+            float level = clampValue(log1pf((float)magnitude * (0.0024f * sSensitivity)) * 0.24f, 0.0f, 1.0f);
+            level = clampValue(level * (0.28f + sReactiveVolume * 0.55f), 0.0f, 1.0f);
 
             if (level > sBarHeights[barIndex]) {
                 sBarHeights[barIndex] += (level - sBarHeights[barIndex]) * kRise;
